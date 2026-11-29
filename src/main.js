@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { createBrowserEngine } from './engine/browserEngine.js';
 import { analyzeGame } from './analysis/analyze.js';
 import { buildProfile, nextLevel } from './profile/profile.js';
+import { coachPayload } from './coach/prompt.js';
 import { mountPlay } from './views/playView.js';
 import { mountReview } from './views/reviewView.js';
 import { mountProfile } from './views/profileView.js';
@@ -18,7 +19,9 @@ const DEFAULT_SETTINGS = {
   focusMode: 'auto',
   chesscomUser: '',
   analysisDepth: 10,
-  autoCoach: true,
+  autoCoachProvider: 'none', // 'none' | 'gemini' | 'claude': ask an AI coach automatically after each game
+  sound: true,
+  autoQueen: false,
 };
 
 const listeners = new Set();
@@ -27,7 +30,7 @@ export const app = {
   games: [],
   settings: { ...DEFAULT_SETTINGS },
   profile: null,
-  health: { coach: false },
+  health: { coach: false, providers: { claude: false, gemini: false } },
   engine: null,
   analysisEngine: null,
   analysisStatus: new Map(), // game id -> 0..1 progress
@@ -79,7 +82,8 @@ export const app = {
     if (this.settings.autoLevel) await this.saveSettings({ level: nextLevel(this.settings.level, record.result) });
     await this.saveGame(record);
     const analysed = await this.analyze(record);
-    if (analysed && this.settings.autoCoach && this.health.coach) this.askCoach(analysed).catch(() => {});
+    const provider = this.settings.autoCoachProvider;
+    if (analysed && provider && provider !== 'none' && this.health.providers?.[provider]) this.askCoach(analysed, provider).catch(() => {});
   },
 
   _queue: Promise.resolve(),
@@ -113,25 +117,13 @@ export const app = {
   },
 
   coachPending: new Set(),
-  async askCoach(record) {
+  /** Ask an AI coach ('claude' or 'gemini') to review an analysed game. */
+  async askCoach(record, provider) {
     if (!record.analysis) return null;
     this.coachPending.add(record.id);
     this.emit({ type: 'coach', id: record.id }); // started
     try {
-      const p = this.profile;
-      const review = await api.coach({
-        playerColor: record.playerColor,
-        base: record.base,
-        inc: record.inc,
-        result: record.result,
-        termination: record.termination,
-        botLevel: record.botLevel,
-        focus: record.focus,
-        sans: record.analysis.perMove.map((m) => m.san),
-        summary: record.analysis.summary,
-        moments: record.analysis.moments,
-        profile: p ? { focus: p.focus, weaknesses: p.weaknesses.slice(0, 3).map((w) => w.detail) } : null,
-      });
+      const review = await api.coach({ ...coachPayload(record, this.profile), provider });
       const updated = { ...this.game(record.id), coach: { ...review, at: new Date().toISOString() } };
       await this.saveGame(updated);
       return updated;

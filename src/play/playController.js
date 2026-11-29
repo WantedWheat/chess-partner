@@ -2,10 +2,11 @@
 import { Chess } from 'chess.js';
 import { Chessboard, COLOR, INPUT_EVENT_TYPE, FEN } from 'cm-chessboard/src/Chessboard.js';
 import { Markers } from 'cm-chessboard/src/extensions/markers/Markers.js';
+import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js';
 import { ChessClock } from './clock.js';
 import { chooseMove, botThinkMs } from '../bot/bot.js';
 import { openingBookSan } from '../profile/profile.js';
-import { cannotMate, moveToUci, other, playUci, speedOf } from '../lib/chessutil.js';
+import { canStillCheckmate, candidateMoves, moveToUci, other, playUci, speedOf } from '../lib/chessutil.js';
 
 export const ASSETS_URL = '/vendor/cm-chessboard/';
 export const LAST_MOVE = { class: 'marker-last-move', slice: 'markerSquare' };
@@ -20,7 +21,9 @@ export function makeBoard(el, { input = false } = {}) {
     position: FEN.start,
     assetsUrl: ASSETS_URL,
     style: { cssClass: 'green', showCoordinates: true, animationDuration: input ? 90 : 150, pieces: { file: 'pieces/standard.svg' } },
-    extensions: [{ class: Markers, props: { autoMarkers: null } }],
+    extensions: input
+      ? [{ class: Markers, props: { autoMarkers: null } }, { class: PromotionDialog }]
+      : [{ class: Markers, props: { autoMarkers: null } }],
   });
 }
 
@@ -32,8 +35,9 @@ export class PlayController {
    * @param {(e: object) => void} [o.onUpdate] called on moves, ticks and state changes
    * @param {(record: object) => void} [o.onGameOver] called with the finished game record
    */
-  constructor({ boardEl, engine, onUpdate = () => {}, onGameOver = () => {} }) {
+  constructor({ boardEl, engine, onUpdate = () => {}, onGameOver = () => {}, options = () => ({}) }) {
     this.engine = engine;
+    this.options = options; // () => ({ autoQueen })
     this.onUpdate = onUpdate;
     this.onGameOver = onGameOver;
     this.board = makeBoard(boardEl, { input: true });
@@ -109,18 +113,23 @@ export class PlayController {
     if (!g || g.over) return false;
     switch (e.type) {
       case INPUT_EVENT_TYPE.moveInputStarted:
-        return true;
+        return !this.board.isPromotionDialogShown(); // finish picking a piece first
       case INPUT_EVENT_TYPE.validateMoveInput: {
-        if (g.chess.turn() === g.playerColor) {
-          const mv = this._tryMove(g, e.squareFrom, e.squareTo);
-          if (!mv) return false;
-          this._syncAfterInput = /[ekqp]/.test(mv.flags); // castling, en passant, promotion: redraw the board
-          this._afterPlayerMove(g, mv, false);
-          return true;
+        if (g.chess.turn() !== g.playerColor) {
+          this._setPremove(g, e.squareFrom, e.squareTo);
+          if (this.board.getPiece(e.squareTo)?.[0] === g.playerColor) setTimeout(() => this.board.cancelMoveInput(), 0);
+          return false;
         }
-        this._setPremove(g, e.squareFrom, e.squareTo);
-        if (this.board.getPiece(e.squareTo)?.[0] === g.playerColor) setTimeout(() => this.board.cancelMoveInput(), 0);
-        return false;
+        const options = this._candidates(g, e.squareFrom, e.squareTo);
+        if (!options.length) return false;
+        if (options.length > 1 && !this.options().autoQueen) {
+          this._askPromotion(g, e.squareFrom, e.squareTo);
+          return true; // the pawn sits on the last rank while you pick
+        }
+        const mv = g.chess.move(options.find((m) => !m.promotion || m.promotion === 'q') || options[0]);
+        this._syncAfterInput = /[ekqp]/.test(mv.flags); // castling, en passant, promotion: redraw the board
+        this._afterPlayerMove(g, mv, false);
+        return true;
       }
       case INPUT_EVENT_TYPE.moveInputCanceled:
         if (g.premove && g.chess.turn() !== g.playerColor) this._clearPremove(g);
@@ -136,12 +145,28 @@ export class PlayController {
     }
   }
 
+  _candidates(g, from, to) {
+    return candidateMoves(g.chess, from, to);
+  }
+
+  /** Plays from→to if legal (promotions become queens: used for premoves). */
   _tryMove(g, from, to) {
-    try {
-      return g.chess.move({ from, to, promotion: 'q' }); // bullet: always queen
-    } catch {
-      return null;
-    }
+    const options = this._candidates(g, from, to);
+    if (!options.length) return null;
+    return g.chess.move(options.find((m) => !m.promotion || m.promotion === 'q') || options[0]);
+  }
+
+  _askPromotion(g, from, to) {
+    this.board.showPromotionDialog(to, g.playerColor === 'w' ? COLOR.white : COLOR.black, (result) => {
+      if (this.game !== g || g.over) return;
+      if (result.type === PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) {
+        const mv = g.chess.move({ from, to, promotion: result.piece[1] });
+        this.board.setPosition(g.chess.fen(), false);
+        this._afterPlayerMove(g, mv, false);
+      } else {
+        this.board.setPosition(g.chess.fen(), false); // cancelled: pawn goes back
+      }
+    });
   }
 
   _setPremove(g, from, to) {
@@ -273,7 +298,7 @@ export class PlayController {
 
   _flag(g, color) {
     if (g.over || this.game !== g) return;
-    if (cannotMate(g.chess, other(color))) this._end(g, 'draw', 'time-vs-insufficient');
+    if (!canStillCheckmate(g.chess, other(color))) this._end(g, 'draw', 'time-vs-insufficient');
     else this._end(g, color === g.playerColor ? 'loss' : 'win', 'time');
   }
 

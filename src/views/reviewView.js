@@ -4,6 +4,8 @@ import { Arrows, ARROW_TYPE } from 'cm-chessboard/src/extensions/arrows/Arrows.j
 import { fill, h, svgEl } from '../ui/dom.js';
 import { makeBoard, LAST_MOVE } from '../play/playController.js';
 import { playUci, uciToObj } from '../lib/chessutil.js';
+import { explainGame } from '../coach/explain.js';
+import { chatPrompt, coachPayload } from '../coach/prompt.js';
 
 const TYPE_LABEL = { blunder: 'Blunder', mistake: 'Mistake', missed_gift: 'Missed gift', inaccuracy: 'Inaccuracy' };
 const sec = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(1)}s`);
@@ -197,51 +199,93 @@ export function mountReview(root, app) {
     highlightMove();
   }
 
-  function coachCard() {
-    const c = game.coach;
-    if (c) {
-      return h(
-        'div',
-        { class: 'card coach' },
-        h('p', { class: 'eyebrow' }, 'Coach'),
-        h('h3', {}, c.headline),
-        h(
-          'ul',
-          {},
-          (c.moments || []).map((m) =>
-            h(
-              'li',
-              {},
-              h('button', { type: 'button', class: 'link', onclick: () => goto(m.ply - 1) }, m.title),
-              h('p', {}, m.explanation),
-              m.better ? h('p', { class: 'better' }, m.better) : null,
+  function reviewBlock(r, label) {
+    return [
+      h('p', { class: 'eyebrow' }, label),
+      h('h3', {}, r.headline),
+      r.moments && r.moments.length
+        ? h(
+            'ul',
+            {},
+            r.moments.map((m) =>
+              h(
+                'li',
+                {},
+                h('button', { type: 'button', class: 'link', onclick: () => goto(m.ply - 1) }, m.title),
+                h('p', {}, m.explanation),
+                m.better ? h('p', { class: 'better' }, m.better) : null,
+              ),
             ),
-          ),
-        ),
-        h('p', {}, h('strong', {}, 'Clock: '), c.clock),
-        h('p', {}, h('strong', {}, 'Practice: '), c.practice),
-      );
-    }
-    if (!app.health.coach) {
-      return h(
-        'div',
-        { class: 'card coach' },
-        h(
-          'p',
-          { class: 'muted' },
-          'Coach reviews are off. Add your ANTHROPIC_API_KEY to the .env file and restart the server to turn them on.',
-        ),
-      );
-    }
-    if (app.coachPending.has(game.id))
-      return h('div', { class: 'card coach' }, h('p', { class: 'progress' }, 'The coach is reviewing this game…'));
+          )
+        : null,
+      h('p', {}, h('strong', {}, 'Clock: '), r.clock),
+      h('p', {}, h('strong', {}, 'Practice: '), r.practice),
+    ];
+  }
+
+  function coachCard() {
+    const quick = explainGame(game);
+    const c = game.coach;
+    const p = app.health.providers || {};
+    const providerName = c ? (c.provider === 'gemini' ? 'Gemini' : 'Claude') : '';
     const err = coachErrors.get(game.id);
+    const pending = app.coachPending.has(game.id);
+    const copyStatus = h('span', { class: 'muted copy-status', role: 'status' });
+    const copyBtn = h('button', { type: 'button', onclick: () => copyPrompt(copyStatus) }, 'Copy for Claude');
+    const ask = (provider, label) =>
+      h(
+        'button',
+        { type: 'button', class: 'primary', disabled: pending, onclick: () => app.askCoach(game, provider).catch(() => {}) },
+        label,
+      );
+
     return h(
       'div',
-      { class: 'card coach' },
-      err ? h('p', { class: 'error' }, err) : null,
-      h('button', { type: 'button', class: 'primary', onclick: () => app.askCoach(game).catch(() => {}) }, 'Ask the coach'),
+      { class: 'coach-wrap' },
+      quick ? h('div', { class: 'card coach' }, reviewBlock(quick, 'Quick review (free, from Stockfish)')) : null,
+      c ? h('div', { class: 'card coach ai' }, reviewBlock(c, `Coach review by ${providerName}`)) : null,
+      h(
+        'div',
+        { class: 'card coach-actions' },
+        h('p', { class: 'eyebrow' }, c ? 'Ask again' : 'Want a deeper explanation?'),
+        pending ? h('p', { class: 'progress' }, 'The coach is reviewing this game…') : null,
+        err ? h('p', { class: 'error' }, err) : null,
+        h(
+          'div',
+          { class: 'buttons' },
+          p.gemini ? ask('gemini', 'Ask Gemini (free tier)') : null,
+          p.claude ? ask('claude', 'Ask Claude') : null,
+          copyBtn,
+          h('a', { href: 'https://claude.ai/new', target: '_blank', rel: 'noopener', class: 'button-link' }, 'Open Claude'),
+        ),
+        copyStatus,
+        h(
+          'p',
+          { class: 'muted small' },
+          'Copy for Claude copies this game’s engine facts and coaching instructions. Paste them into a Claude chat: it’s covered by your Claude plan, with no API bill.',
+        ),
+        !p.gemini && !p.claude
+          ? h(
+              'p',
+              { class: 'muted small' },
+              'To get one-click AI reviews, add GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY to your .env file and restart the server.',
+            )
+          : null,
+      ),
     );
+  }
+
+  async function copyPrompt(status) {
+    const text = chatPrompt(coachPayload(game, app.profile));
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = 'Copied. Paste it into a new Claude chat.';
+    } catch {
+      // Clipboard blocked (e.g. not https): show the text so it can be copied by hand.
+      const area = h('textarea', { class: 'copy-area', readonly: true, rows: 8 }, text);
+      status.replaceWith(area);
+      area.select();
+    }
   }
 
   function moveTable() {

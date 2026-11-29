@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStorage } from './storage.js';
-import { coachAvailable, coachReview, DEFAULT_MODEL } from './coach.js';
+import { coachAvailable, coachReview, models, providers } from './coach.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -16,7 +16,7 @@ export function createApp({ dataDir = resolve(root, process.env.DATA_DIR || 'dat
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, coach: coachAvailable(), model: process.env.CLAUDE_MODEL || DEFAULT_MODEL });
+    res.json({ ok: true, coach: coachAvailable(), providers: providers(), models: models() });
   });
 
   app.get('/api/games', async (req, res, next) => {
@@ -81,7 +81,9 @@ export function createApp({ dataDir = resolve(root, process.env.DATA_DIR || 'dat
 
   app.post('/api/coach', async (req, res) => {
     if (!coachAvailable()) {
-      return res.status(503).json({ error: 'No ANTHROPIC_API_KEY set. Add it to your .env file and restart the server.' });
+      return res
+        .status(503)
+        .json({ error: 'No coach API key is set. Add GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY to .env and restart the server.' });
     }
     try {
       res.json(await coach(req.body));
@@ -109,6 +111,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const host = process.env.HOST || '127.0.0.1';
   createApp().listen(port, host, () => {
     console.log(`Chess Partner server on http://${host}:${port}`);
-    if (!coachAvailable()) console.log('Coach reviews are off: add ANTHROPIC_API_KEY to .env to turn them on.');
+    const p = providers();
+    console.log(
+      `AI coach: Claude ${p.claude ? 'on' : 'off'}, Gemini ${p.gemini ? 'on' : 'off'}. The built-in coach and Copy for Claude always work.`,
+    );
   });
 }

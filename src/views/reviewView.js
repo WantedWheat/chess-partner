@@ -265,11 +265,7 @@ export function mountReview(root, app) {
           'Copy for Claude copies this game’s engine facts and coaching instructions. Paste them into a Claude chat: it’s covered by your Claude plan, with no API bill.',
         ),
         !p.gemini && !p.claude
-          ? h(
-              'p',
-              { class: 'muted small' },
-              'To get one-click AI reviews, add GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY to your .env file and restart the server.',
-            )
+          ? h('p', { class: 'muted small' }, 'For one-click AI reviews, save a free Gemini key (or a Claude key) on the You tab.')
           : null,
       ),
     );
@@ -332,6 +328,7 @@ export function mountReview(root, app) {
     if (e.type === 'coach-error') coachErrors.set(e.id, e.error);
     if (e.type === 'coach' && app.coachPending.has(e.id)) coachErrors.delete(e.id);
     if (!game || el.hidden) return;
+    if (e.type === 'health') return render();
     if ((e.type === 'analysis' || e.type === 'coach' || e.type === 'coach-error') && e.id === game.id) {
       const fresh = app.game(game.id);
       if (fresh) game = fresh;

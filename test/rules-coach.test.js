@@ -4,7 +4,7 @@ import { Chess } from 'chess.js';
 import { canStillCheckmate, candidateMoves } from '../src/lib/chessutil.js';
 import { explainGame } from '../src/coach/explain.js';
 import { chatPrompt, parseReview, coachPayload } from '../src/coach/prompt.js';
-import { geminiReview, coachReview } from '../server/coach.js';
+import { geminiReview, claudeReview, coachReview } from '../src/coach/providers.js';
 import { soundForSan } from '../src/ui/sound.js';
 
 // --- rules ------------------------------------------------------------------------------------
@@ -202,7 +202,6 @@ test('parseReview handles code fences and missing fields', () => {
 });
 
 test('Gemini: retries older request fields after a 400, then parses JSON', async () => {
-  process.env.GEMINI_API_KEY = 'k';
   const bodies = [];
   const fakeFetch = async (url, opts) => {
     bodies.push(JSON.parse(opts.body));
@@ -216,7 +215,7 @@ test('Gemini: retries older request fields after a 400, then parses JSON', async
       }),
     };
   };
-  const r = await geminiReview(payload, { fetchImpl: fakeFetch, model: 'gemini-test' });
+  const r = await geminiReview(payload, { key: 'k', fetchImpl: fakeFetch, model: 'gemini-test' });
   assert.equal(r.headline, 'Nice');
   assert.equal(r.provider, 'gemini');
   assert.ok(bodies[0].generationConfig.responseFormat);
@@ -224,26 +223,39 @@ test('Gemini: retries older request fields after a 400, then parses JSON', async
 });
 
 test('Gemini: a used-up free tier gives a clear message', async () => {
-  process.env.GEMINI_API_KEY = 'k';
   const fakeFetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
-  await assert.rejects(geminiReview(payload, { fetchImpl: fakeFetch }), /free limit is used up/);
+  await assert.rejects(geminiReview(payload, { key: 'k', fetchImpl: fakeFetch }), /free limit is used up/);
+});
+
+test('Claude from the browser: sends the opt-in header and reads the tool answer', async () => {
+  let seen;
+  const fakeFetch = async (url, opts) => {
+    seen = { url, opts };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ model: 'm', content: [{ type: 'tool_use', input: { headline: 'H', moments: [], clock: 'c', practice: 'p' } }] }),
+    };
+  };
+  const r = await claudeReview(payload, { key: 'sk', fetchImpl: fakeFetch });
+  assert.equal(seen.url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(seen.opts.headers['anthropic-dangerous-direct-browser-access'], 'true');
+  assert.equal(seen.opts.headers['x-api-key'], 'sk');
+  assert.equal(JSON.parse(seen.opts.body).tool_choice.name, 'game_review');
+  assert.deepEqual([r.headline, r.provider], ['H', 'claude']);
+  const bad = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid x-api-key' } }) });
+  await assert.rejects(claudeReview(payload, { key: 'x', fetchImpl: bad }), /rejected the API key/);
 });
 
 test('coachReview picks the requested provider, or the one with a key', async () => {
-  const saved = { a: process.env.ANTHROPIC_API_KEY, g: process.env.GEMINI_API_KEY };
-  delete process.env.ANTHROPIC_API_KEY;
-  process.env.GEMINI_API_KEY = 'k';
   const fakeFetch = async () => ({
     ok: true,
     status: 200,
     json: async () => ({ candidates: [{ content: { parts: [{ text: '{"headline":"G"}' }] } }] }),
   });
-  const r = await coachReview({ ...payload, provider: 'claude' }, { fetchImpl: fakeFetch });
+  const r = await coachReview(payload, { gemini: 'k' }, { provider: 'claude', fetchImpl: fakeFetch });
   assert.equal(r.provider, 'gemini', 'falls back to Gemini when Claude has no key');
-  delete process.env.GEMINI_API_KEY;
-  await assert.rejects(coachReview(payload, {}), /No coach API key/);
-  if (saved.a) process.env.ANTHROPIC_API_KEY = saved.a;
-  if (saved.g) process.env.GEMINI_API_KEY = saved.g;
+  await assert.rejects(coachReview(payload, {}, {}), /No coach API key/);
 });
 
 test('move sounds follow the SAN', () => {

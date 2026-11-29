@@ -19,51 +19,56 @@ A smart buddy to help you play and learn chess. It's a bullet sparring partner t
 - **Sounds** for moves, captures, castling, checks, promotions, low time and game end. You can switch them off.
 - **Import** your chess.com bullet games to give the bot a head start.
 
-## Setup
+## Open it
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+**https://wantedwheat.github.io/chess-partner/**
+
+It runs entirely in your browser, so there's nothing to install. To put it on your home screen like a normal app:
+
+- **iPhone or iPad (Safari):** tap Share, then **Add to Home Screen**.
+- **Android (Chrome):** tap ⋮, then **Install app** (or **Add to Home screen**).
+- **Computer (Chrome or Edge):** click the install icon at the right end of the address bar, or use **Install the app** on the You tab.
+
+After the first visit it works offline too. The engine runs on your device, so you can play and review with no connection. Importing games and AI reviews need internet.
+
+**Your data stays on your device.** Games and settings are saved in this browser (in IndexedDB, a database every browser has built in). They don't sync between your phone and your laptop. To move them, use **Download a backup** on the You tab on one device and **Restore a backup** on the other.
+
+**AI coach keys are optional.** The quick review and Copy for Claude need no key. For one-click AI reviews, paste a key on the You tab:
+
+- **Gemini:** has a free tier. Create a key at [aistudio.google.com](https://aistudio.google.com/apikey). On the free tier, Google may use your requests to improve its products, and there's a daily cap.
+- **Claude:** billed per use, separately from a Claude subscription, about a cent per review. Create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys).
+
+An API key is a password that lets this app call the AI service directly. Keys are saved only in your browser and sent only to Google or Anthropic. Don't save one on a computer you share or borrow.
+
+## Develop
+
+You need [Node.js](https://nodejs.org) 20 or newer, or a GitHub Codespace (Code → Codespaces → Create), which sets everything up by itself.
 
 ```bash
-git clone <this repo>
-cd <repo folder>
-npm install              # also copies the engine and board graphics into public/vendor/
-cp .env.example .env     # optional: add GEMINI_API_KEY and/or ANTHROPIC_API_KEY for one-click AI reviews
-npm run dev
+npm install     # also copies the engine and board graphics into public/vendor/
+npm run dev     # then open http://localhost:5173
 ```
-
-Open http://localhost:5173.
-
-**API keys are optional.** The quick review and Copy for Claude need no key. For one-click AI reviews, add either key to `.env` (or to your Codespaces secrets):
-
-- `GEMINI_API_KEY`: free tier. Create one at [aistudio.google.com](https://aistudio.google.com). On the free tier, Google may use your requests to improve its products, and there's a daily cap.
-- `ANTHROPIC_API_KEY`: billed per use, separately from a Claude subscription, about a cent per review. Create one at [console.anthropic.com](https://console.anthropic.com). Set `CLAUDE_MODEL=claude-haiku-5-5` to make it cheaper.
-
-An API key is a password that lets this app call the AI service directly. It stays on the local server, and the browser never sees it. On the You tab you can choose whether an AI coach reviews every game automatically.
-
-**No Node on this computer?** Open the repo in a GitHub Codespace (Code → Codespaces → Create). It installs everything by itself. Then run `npm run dev` in its terminal, and the app opens in a new browser tab. Add your API key as a Codespaces secret named `ANTHROPIC_API_KEY` (GitHub Settings → Codespaces → Secrets), or put it in a `.env` file inside the codespace.
-
-**Play on your phone:** run `npm run dev:phone` on your computer. Then open the "Network" address Vite prints (something like `http://192.168.1.20:5173`) from a phone on the same Wi-Fi.
-
-### Other commands
 
 | Command             | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
-| `npm run dev`       | Runs the app (Vite on :5173) and the local server (:8787) together     |
-| `npm run dev:phone` | Same, but also reachable from other devices on your Wi-Fi              |
-| `npm test`          | Runs the tests (engine, bot, analysis, profile, import, server, clock) |
+| `npm run dev`       | Runs the app locally with live reload                                  |
+| `npm run dev:phone` | Same, but also reachable from your phone on the same Wi-Fi             |
+| `npm test`          | Runs the tests (engine, bot, analysis, profile, rules, coach, storage) |
 | `npm run build`     | Builds the app into `dist/`                                            |
-| `npm start`         | Serves the built app and the API from one server on :8787              |
+| `npm run preview`   | Serves the built app locally                                           |
+
+**Publishing is automatic.** Every merge into `main` runs `.github/workflows/deploy.yml`: GitHub Actions installs, runs the tests, builds, and publishes to GitHub Pages. If the tests fail, nothing is published. Pull requests run the tests too. One-time setup: repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## How it works
 
 ```
-Browser                                            Your computer
-┌──────────────────────────────────────────┐      ┌───────────────────────────────┐
-│ Board (cm-chessboard) + rules (chess.js) │      │ server/index.js (Express)     │
-│ Stockfish 19 lite in a Web Worker        │ ───▶ │  • saves games in data/       │
-│  • the bot's moves                       │ /api │  • fetches chess.com games    │
-│  • post-game analysis                    │      │  • calls Claude for reviews   │
-└──────────────────────────────────────────┘      └───────────────────────────────┘
+Your browser (all of the app)                         Called directly, only when needed
+┌───────────────────────────────────────────┐
+│ Board (cm-chessboard) + rules (chess.js)  │ ───▶  api.chess.com (import your games)
+│ Stockfish 19 lite in a Web Worker         │ ───▶  Gemini / Claude (AI reviews, your key)
+│ Games in IndexedDB, settings in storage   │
+│ Service worker: offline + installable     │
+└───────────────────────────────────────────┘
 ```
 
 - **Stockfish runs in your browser.** A Web Worker is a background thread, so the engine thinks without freezing the page. The page talks to the engine in **UCI**, the plain-text protocol every chess engine speaks (`position …`, `go depth 10`, `bestmove e2e4`). See `src/engine/uci.js`.
@@ -72,11 +77,11 @@ Browser                                            Your computer
 - **Win chance** converts Stockfish's score to a 0–100% chance with the same formula Lichess uses. A **blunder** drops your win chance by 30+ points, a mistake by 20+ and an inaccuracy by 10+. A **gift** is an opponent move that hands you 30+ points. You **gave it back** if your next move drops 20+.
 - **The profile** (`src/profile/profile.js`) is rebuilt from all your analyzed bullet and blitz games. Each weakness gets a score from 0 to 1, but only after enough games. The worst one becomes the training focus, unless you pick one yourself.
 - **The quick review** (`src/coach/explain.js`) needs no AI. It replays the engine's lines with chess.js and recognises a few patterns: the reply captures a piece you left loose (and isn't just a trade), a check that also attacks a piece (a fork), a forced mate, and a capture you missed.
-- **The AI coaches** (`server/coach.js`) get only the chess facts: moves, engine lines, win chances and clock times. They must answer in a fixed JSON format (`REVIEW_SCHEMA` in `src/coach/prompt.js`), so the app always gets a headline, key moments, a clock note and one practice tip. They're told to use only the engine lines given, because language models are bad at calculating chess themselves. Copy for Claude builds the same prompt as plain text.
+- **The AI coaches** (`src/coach/providers.js`) are called straight from the browser with your own key. Anthropic requires the `anthropic-dangerous-direct-browser-access` header for that. The name is a warning that the key is visible in the browser, which is fine when it's your own key on your own device. The coaches get only the chess facts: moves, engine lines, win chances and clock times. They must answer in a fixed JSON format (`REVIEW_SCHEMA` in `src/coach/prompt.js`), so the app always gets a headline, key moments, a clock note and one practice tip. They're told to use only the engine lines given, because language models are bad at calculating chess themselves. Copy for Claude builds the same prompt as plain text.
 
 ### Game records
 
-Each game is one JSON file in `data/games/` (ignored by git):
+Each game is one record in the browser's IndexedDB (and in backup files):
 
 ```js
 {
@@ -102,7 +107,10 @@ src/import/pgn.js              chess.com PGN → game records
 src/coach/                     free quick review (explain.js) and the shared AI prompt (prompt.js)
 src/ui/sound.js                move sounds, generated with the Web Audio API (no sound files)
 src/engine/                    UCI client and the Web Worker engine
-server/                        Express API, JSON storage, Claude coach
+src/store/, src/api.js         browser storage, backups, chess.com download, coach calls
+src/coach/providers.js         Gemini and Claude, called from the browser
+public/sw.js, manifest         offline support and "install as an app"
+.github/workflows/deploy.yml   test, build and publish to GitHub Pages
 test/                          node:test tests (they run the same WASM engine in Node)
 ```
 

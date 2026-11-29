@@ -1,4 +1,8 @@
 // App shell: shared state, the analysis queue, and the three screens (Play, Review, You).
+import 'cm-chessboard/assets/chessboard.css';
+import 'cm-chessboard/assets/extensions/markers/markers.css';
+import 'cm-chessboard/assets/extensions/arrows/arrows.css';
+import 'cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css';
 import './style.css';
 import { api } from './api.js';
 import { createBrowserEngine } from './engine/browserEngine.js';
@@ -48,6 +52,13 @@ export const app = {
         console.error(e);
       }
     }
+  },
+
+  installPrompt: null, // set when the browser offers "Install app"
+
+  async refreshHealth() {
+    this.health = await api.health();
+    this.emit({ type: 'health' });
   },
 
   game(id) {
@@ -159,7 +170,10 @@ async function boot() {
     app.settings = { ...DEFAULT_SETTINGS, ...settings };
     app.health = health;
   } catch (e) {
-    fill(root, h('p', { class: 'error' }, `Can’t reach the local server (${e.message}). Start it with "npm run dev".`));
+    fill(
+      root,
+      h('p', { class: 'error' }, `Couldn’t open this browser’s storage (${e.message}). Private or incognito windows sometimes block it.`),
+    );
     return;
   }
   app.engine = await createBrowserEngine();
@@ -172,5 +186,22 @@ async function boot() {
   route();
   window.__app = app; // handy for debugging in the browser console
 }
+
+// Offline support and "install as an app": the service worker caches the app (and the engine) after
+// the first visit. Only in the built app; in development it would cache stale files.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('Service worker not registered', e));
+  });
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // show our own Install button instead of the browser's mini-bar
+  app.installPrompt = e;
+  app.emit({ type: 'install' });
+});
+window.addEventListener('appinstalled', () => {
+  app.installPrompt = null;
+  app.emit({ type: 'install' });
+});
 
 boot();

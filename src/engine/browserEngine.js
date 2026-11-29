@@ -1,7 +1,9 @@
 import { UciEngine } from './uci.js';
 
 // Stockfish 19 lite (single-threaded WASM) in a Web Worker. The .wasm file sits next to the .js file.
-export const ENGINE_URL = '/vendor/engine/stockfish-19-lite-single.js';
+// BASE_URL is "/" locally and "/chess-partner/" on GitHub Pages.
+const BASE = (import.meta.env && import.meta.env.BASE_URL) || '/';
+export const ENGINE_URL = `${BASE}vendor/engine/stockfish-19-lite-single.js`;
 
 export async function createBrowserEngine(url = ENGINE_URL) {
   const worker = new Worker(url);

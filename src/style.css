@@ -580,6 +580,50 @@ a.button-link {
   margin-bottom: 18px;
 }
 
+.key-row {
+  margin: 10px 0;
+}
+.key-row .row {
+  margin-top: 4px;
+}
+.key-row input[type='password'] {
+  flex: 1;
+  min-width: 180px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+.install,
+.backup {
+  margin-bottom: 18px;
+}
+.install-steps {
+  padding-left: 18px;
+  margin: 8px 0 0;
+}
+.pgn-fallback {
+  margin-top: 10px;
+}
+.pgn-fallback summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+label.button-link {
+  cursor: pointer;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* board markers */
 .cm-chessboard .markers .marker.marker-last-move {
   fill: #cdd26a;

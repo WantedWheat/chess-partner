@@ -8,7 +8,7 @@ import { chooseMove, botThinkMs } from '../bot/bot.js';
 import { openingBookSan } from '../profile/profile.js';
 import { canStillCheckmate, candidateMoves, moveToUci, other, playUci, speedOf } from '../lib/chessutil.js';
 
-export const ASSETS_URL = '/vendor/cm-chessboard/';
+export const ASSETS_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}vendor/cm-chessboard/`;
 export const LAST_MOVE = { class: 'marker-last-move', slice: 'markerSquare' };
 export const PREMOVE = { class: 'marker-premove', slice: 'markerSquare' };
 export const CHECK = { class: 'marker-check', slice: 'markerSquare' };

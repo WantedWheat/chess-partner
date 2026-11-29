@@ -1,0 +1,10 @@
+{
+  "name": "Chess Partner",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm install",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "Chess Partner", "onAutoForward": "openBrowser" },
+    "8787": { "label": "API server", "onAutoForward": "silent" }
+  }
+}

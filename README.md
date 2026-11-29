@@ -1,6 +1,6 @@
 # Chess Partner
 
-A bullet chess sparring partner that learns your weak spots and trains them, with a Stockfish review and a Claude coach after every game.
+A smart buddy to help you play and learn chess. It's a bullet sparring partner that learns your weak spots and trains them, with a Stockfish review and a Claude coach after every game.
 
 - **Play** 1+0, 1+1, 2+1 or 3+0 against a bot with a real clock. The bot uses its own clock too, so either side can flag. Premoves work.
 - **Bot level 1–20**, with an **Auto** mode that moves the level up after a win and down after a loss, so you win about half your games.
@@ -28,6 +28,8 @@ npm run dev
 Open http://localhost:5173.
 
 The coach needs an **Anthropic API key**: a password that lets this app call Claude directly. Create one at [console.anthropic.com](https://console.anthropic.com). It is billed per use, separately from a Claude subscription, and a review costs about a cent. Everything else works without a key.
+
+**No Node on this computer?** Open the repo in a GitHub Codespace (Code → Codespaces → Create). It installs everything by itself. Then run `npm run dev` in its terminal, and the app opens in a new browser tab. Add your API key as a Codespaces secret named `ANTHROPIC_API_KEY` (GitHub Settings → Codespaces → Secrets), or put it in a `.env` file inside the codespace.
 
 **Play on your phone:** run `npm run dev:phone` on your computer. Then open the "Network" address Vite prints (something like `http://192.168.1.20:5173`) from a phone on the same Wi-Fi.
 

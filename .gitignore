@@ -5,3 +5,5 @@ data/
 public/vendor/
 *.log
 .DS_Store
+.dev.vars
+.wrangler/

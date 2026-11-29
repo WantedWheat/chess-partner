@@ -11,28 +11,39 @@ const userText = (body) => `Here is the game data as JSON. Write the review.\n\n
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
+/** Runs a fetch, turning "no connection" errors into a plain message. */
+async function reach(name, doFetch) {
+  try {
+    return await doFetch();
+  } catch {
+    throw fail(`Couldn’t reach ${name}. Check the internet connection and try again.`, 502);
+  }
+}
+
 export async function claudeReview(body, { key, model, fetchImpl = fetch } = {}) {
-  const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': key,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: model || DEFAULT_MODELS.claude,
-      max_tokens: 1500,
-      system: SYSTEM_PROMPT,
-      tools: [{ name: 'game_review', description: 'Return the coaching review for this game.', input_schema: REVIEW_SCHEMA }],
-      tool_choice: { type: 'tool', name: 'game_review' },
-      messages: [{ role: 'user', content: userText(body) }],
+  const res = await reach('Claude', () =>
+    fetchImpl('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: model || DEFAULT_MODELS.claude,
+        max_tokens: 1500,
+        system: SYSTEM_PROMPT,
+        tools: [{ name: 'game_review', description: 'Return the coaching review for this game.', input_schema: REVIEW_SCHEMA }],
+        tool_choice: { type: 'tool', name: 'game_review' },
+        messages: [{ role: 'user', content: userText(body) }],
+      }),
     }),
-  });
+  );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.error?.message || `Claude answered ${res.status}`;
-    if (res.status === 401) throw fail('Claude rejected the API key. Check it on the You tab.', 401);
+    if (res.status === 401) throw fail('Claude rejected the API key. Check that it was copied in full.', 401);
     throw fail(msg, res.status);
   }
   const block = (data.content || []).find((b) => b.type === 'tool_use');
@@ -66,7 +77,7 @@ export async function geminiReview(body, { key, model, fetchImpl = fetch } = {})
   ];
   let res;
   for (const config of attempts) {
-    res = await request(config);
+    res = await reach('Gemini', () => request(config));
     if (res.status !== 400) break;
   }
   if (!res.ok) {
@@ -76,7 +87,7 @@ export async function geminiReview(body, { key, model, fetchImpl = fetch } = {})
         'Gemini’s free limit is used up for now. Try again later, use the free quick review, or copy the prompt into Claude.',
         429,
       );
-    if (res.status === 401 || res.status === 403) throw fail('Gemini rejected the API key. Check it on the You tab.', res.status);
+    if (res.status === 401 || res.status === 403) throw fail('Gemini rejected the API key. Check that it was copied in full.', res.status);
     throw fail(`Gemini answered ${res.status}${detail ? `: ${detail}` : ''}`, 502);
   }
   const data = await res.json();
@@ -96,7 +107,7 @@ export const availableProviders = (keys = {}) => ({ claude: Boolean(keys.claude)
 export async function coachReview(body, keys = {}, { provider, fetchImpl } = {}) {
   const p = availableProviders(keys);
   const use = provider && p[provider] ? provider : p.claude ? 'claude' : p.gemini ? 'gemini' : null;
-  if (!use) throw fail('No coach API key is saved. Add one on the You tab.', 503);
+  if (!use) throw fail('No coach API key is set up.', 503);
   const opts = { key: keys[use], model: keys[`${use}Model`] || undefined, fetchImpl };
   return use === 'gemini' ? geminiReview(body, opts) : claudeReview(body, opts);
 }

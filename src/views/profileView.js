@@ -9,7 +9,8 @@ export function mountProfile(root, app) {
   const el = h('section', { class: 'view you' });
   const body = h('div', { class: 'you-body' });
   const importCard = h('div', { class: 'card import' });
-  el.append(body, importCard);
+  const coachSettings = h('div', { class: 'card coach-settings' });
+  el.append(body, coachSettings, importCard);
   root.append(el);
 
   let importing = null; // {done, total, phase}
@@ -45,6 +46,7 @@ export function mountProfile(root, app) {
         ),
       );
       renderImport();
+      renderCoachSettings();
       return;
     }
     const focus = s.focusMode === 'auto' ? p.focus : s.focusMode;
@@ -133,6 +135,7 @@ export function mountProfile(root, app) {
       openingsTable(p),
     );
     renderImport();
+    renderCoachSettings();
   }
 
   function openingsTable(p) {
@@ -157,6 +160,28 @@ export function mountProfile(root, app) {
             .map((r) => h('tr', {}, h('td', {}, r.name), h('td', { class: 'r' }, String(r.games)), h('td', { class: 'r' }, `${r.score}%`))),
         ),
       ),
+    );
+  }
+
+  function renderCoachSettings() {
+    const p = app.health.providers || {};
+    const sel = h(
+      'select',
+      { id: 'auto-coach', onchange: (e) => app.saveSettings({ autoCoachProvider: e.target.value }) },
+      h('option', { value: 'none' }, 'Nobody: just the free quick review'),
+      h('option', { value: 'gemini', disabled: !p.gemini }, `Gemini (free tier)${p.gemini ? '' : ': add GEMINI_API_KEY first'}`),
+      h('option', { value: 'claude', disabled: !p.claude }, `Claude (paid per use)${p.claude ? '' : ': add ANTHROPIC_API_KEY first'}`),
+    );
+    sel.value = app.settings.autoCoachProvider || 'none';
+    fill(
+      coachSettings,
+      h('h3', {}, 'Coach'),
+      h(
+        'p',
+        { class: 'muted' },
+        'Every game gets a free quick review from Stockfish. You can also have an AI coach review each game automatically.',
+      ),
+      h('label', { class: 'row', for: 'auto-coach' }, h('span', { class: 'label' }, 'After each game, also ask'), sel),
     );
   }
 

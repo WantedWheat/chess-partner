@@ -17,6 +17,23 @@ export function playUci(chess, uci) {
   }
 }
 
+/**
+ * Legal moves for a from→to input. Several results means a promotion (one per piece).
+ * Moving the king onto its own rook means castling on that side, as on chess.com and lichess.
+ */
+export function candidateMoves(chess, from, to) {
+  const moves = chess.moves({ square: from, verbose: true });
+  const direct = moves.filter((m) => m.to === to);
+  if (direct.length) return direct;
+  const piece = chess.get(from);
+  const target = chess.get(to);
+  if (piece && piece.type === 'k' && target && target.type === 'r' && target.color === piece.color) {
+    const side = to[0] > from[0] ? 'k' : 'q';
+    return moves.filter((m) => m.flags.includes(side));
+  }
+  return [];
+}
+
 /** Converts a UCI principal variation to SAN, stopping at the first illegal move. */
 export function pvToSan(fen, pv, max = 6) {
   const c = new Chess(fen);
@@ -29,18 +46,38 @@ export function pvToSan(fen, pv, max = 6) {
   return out;
 }
 
-/** True if `color` cannot possibly checkmate (lone king, or king plus one minor piece). */
-export function cannotMate(chess, color) {
-  let minors = 0;
-  for (const row of chess.board()) {
-    for (const sq of row) {
-      if (!sq || sq.color !== color) continue;
-      if (sq.type === 'k') continue;
-      if (sq.type === 'n' || sq.type === 'b') minors++;
-      else return false;
-    }
+/**
+ * Could `color` still checkmate by any series of legal moves (with the opponent's help)?
+ * This is the official rule for a flag: if your opponent runs out of time but you couldn't
+ * possibly mate, the game is a draw instead of a win.
+ * - Any pawn, rook or queen: yes.
+ * - Two minor pieces (except bishops that all stand on one square colour): yes.
+ * - One knight: yes, if the opponent has anything besides their king to block their own king in.
+ * - Bishops on one square colour: only if the opponent has a pawn, knight, rook, queen or
+ *   a bishop on the other colour (something that can block on the squares the bishops can't reach).
+ */
+export function canStillCheckmate(chess, color) {
+  const mine = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  const theirs = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  const myBishopShades = new Set();
+  const theirBishopShades = new Set();
+  chess.board().forEach((row, r) =>
+    row.forEach((sq, f) => {
+      if (!sq || sq.type === 'k') return;
+      const side = sq.color === color ? mine : theirs;
+      side[sq.type]++;
+      if (sq.type === 'b') (sq.color === color ? myBishopShades : theirBishopShades).add((r + f) % 2);
+    }),
+  );
+  if (mine.p || mine.r || mine.q) return true;
+  if (mine.n + mine.b === 0) return false;
+  if (mine.n >= 2 || (mine.n >= 1 && mine.b >= 1)) return true;
+  if (mine.b >= 1) {
+    if (myBishopShades.size > 1) return true;
+    const [shade] = myBishopShades;
+    return theirs.p + theirs.n + theirs.r + theirs.q > 0 || [...theirBishopShades].some((s) => s !== shade);
   }
-  return minors <= 1;
+  return theirs.p + theirs.n + theirs.b + theirs.r + theirs.q > 0; // a lone knight
 }
 
 /** "60" -> {base:60, inc:0}; "120+1" -> {base:120, inc:1} */

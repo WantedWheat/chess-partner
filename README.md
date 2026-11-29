@@ -10,7 +10,13 @@ A smart buddy to help you play and learn chess. It's a bullet sparring partner t
   - **Clock management:** it keeps a quick middlegame pace.
   - **Openings:** it steers into the opening you score worst in.
 - **Review.** Stockfish checks every move. You get blunders, missed gifts, time per stage of the game and a win-chance graph. Click any moment to see the better move on the board.
-- **Coach.** Claude turns the engine's numbers into a plain-English review: what went wrong, what to look for and one thing to practise.
+- **Coach, four ways:**
+  - **Quick review (free, always on):** plain-English notes built straight from Stockfish's findings, such as hanging pieces, forks, missed mates and missed gifts, plus clock notes.
+  - **Copy for Claude (free with a Claude plan):** copies the game's engine facts and coaching instructions, ready to paste into a Claude chat.
+  - **Gemini (free tier):** one-click AI review with a free Google AI Studio key.
+  - **Claude (paid per use):** one-click AI review with an Anthropic API key.
+- **Real chess rules.** En passant, choosing your promotion piece (or "always queen" for speed), castling by moving the king two squares or onto its rook, and no moving into check. Stalemate, threefold repetition, the 50-move rule and insufficient material are automatic draws, as on chess.com and lichess. Running out of time is a draw if your opponent couldn't possibly checkmate you.
+- **Sounds** for moves, captures, castling, checks, promotions, low time and game end. You can switch them off.
 - **Import** your chess.com bullet games to give the bot a head start.
 
 ## Setup
@@ -21,13 +27,18 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 git clone <this repo>
 cd <repo folder>
 npm install              # also copies the engine and board graphics into public/vendor/
-cp .env.example .env     # then paste your Anthropic API key into .env (optional, for coach reviews)
+cp .env.example .env     # optional: add GEMINI_API_KEY and/or ANTHROPIC_API_KEY for one-click AI reviews
 npm run dev
 ```
 
 Open http://localhost:5173.
 
-The coach needs an **Anthropic API key**: a password that lets this app call Claude directly. Create one at [console.anthropic.com](https://console.anthropic.com). It is billed per use, separately from a Claude subscription, and a review costs about a cent. Everything else works without a key.
+**API keys are optional.** The quick review and Copy for Claude need no key. For one-click AI reviews, add either key to `.env` (or to your Codespaces secrets):
+
+- `GEMINI_API_KEY`: free tier. Create one at [aistudio.google.com](https://aistudio.google.com). On the free tier, Google may use your requests to improve its products, and there's a daily cap.
+- `ANTHROPIC_API_KEY`: billed per use, separately from a Claude subscription, about a cent per review. Create one at [console.anthropic.com](https://console.anthropic.com). Set `CLAUDE_MODEL=claude-haiku-5-5` to make it cheaper.
+
+An API key is a password that lets this app call the AI service directly. It stays on the local server, and the browser never sees it. On the You tab you can choose whether an AI coach reviews every game automatically.
 
 **No Node on this computer?** Open the repo in a GitHub Codespace (Code → Codespaces → Create). It installs everything by itself. Then run `npm run dev` in its terminal, and the app opens in a new browser tab. Add your API key as a Codespaces secret named `ANTHROPIC_API_KEY` (GitHub Settings → Codespaces → Secrets), or put it in a `.env` file inside the codespace.
 
@@ -60,7 +71,8 @@ Browser                                            Your computer
 - **Bot think time** imitates a human: fast in the opening and on recaptures, slower in the middlegame, panicking when low on time.
 - **Win chance** converts Stockfish's score to a 0–100% chance with the same formula Lichess uses. A **blunder** drops your win chance by 30+ points, a mistake by 20+ and an inaccuracy by 10+. A **gift** is an opponent move that hands you 30+ points. You **gave it back** if your next move drops 20+.
 - **The profile** (`src/profile/profile.js`) is rebuilt from all your analyzed bullet and blitz games. Each weakness gets a score from 0 to 1, but only after enough games. The worst one becomes the training focus, unless you pick one yourself.
-- **The coach** (`server/coach.js`) sends Claude only the chess facts: moves, engine lines, win chances and clock times. Claude must answer through a fixed review format (a "tool" with a JSON schema), so the app always gets a headline, key moments, a clock note and one practice tip. Claude is told to use only the engine lines it's given, because language models are bad at calculating chess themselves.
+- **The quick review** (`src/coach/explain.js`) needs no AI. It replays the engine's lines with chess.js and recognises a few patterns: the reply captures a piece you left loose (and isn't just a trade), a check that also attacks a piece (a fork), a forced mate, and a capture you missed.
+- **The AI coaches** (`server/coach.js`) get only the chess facts: moves, engine lines, win chances and clock times. They must answer in a fixed JSON format (`REVIEW_SCHEMA` in `src/coach/prompt.js`), so the app always gets a headline, key moments, a clock note and one practice tip. They're told to use only the engine lines given, because language models are bad at calculating chess themselves. Copy for Claude builds the same prompt as plain text.
 
 ### Game records
 
@@ -87,6 +99,8 @@ src/bot/bot.js                 level settings, move choice, gifts, think time
 src/analysis/analyze.js        Stockfish on every position, then the stats
 src/profile/profile.js         weaknesses, strengths, training focus, opening plan, auto level
 src/import/pgn.js              chess.com PGN → game records
+src/coach/                     free quick review (explain.js) and the shared AI prompt (prompt.js)
+src/ui/sound.js                move sounds, generated with the Web Audio API (no sound files)
 src/engine/                    UCI client and the Web Worker engine
 server/                        Express API, JSON storage, Claude coach
 test/                          node:test tests (they run the same WASM engine in Node)
@@ -96,7 +110,6 @@ test/                          node:test tests (they run the same WASM engine in
 
 - Puzzles from your own mistakes: replay positions where you blundered or missed a gift, against the clock.
 - Conversion drills: start from your own won positions with a few seconds on the clock.
-- Sounds, a low-time warning, and an option to choose the promotion piece (it always promotes to a queen now).
 - Track progress over time: blunder rate under 10 seconds, conversion rate, rating.
 
 ## License

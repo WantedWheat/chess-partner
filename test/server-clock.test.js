@@ -123,3 +123,11 @@ test('clock: first move each side is free, then time and increment count', async
   assert.deepEqual(flags, ['b']);
   assert.equal(c.remaining('b'), 0);
 });
+
+test('many quick settings saves do not collide', async () => {
+  const results = await Promise.all(
+    Array.from({ length: 20 }, (_, i) => j('/api/settings', { method: 'PUT', body: JSON.stringify({ level: i }) })),
+  );
+  assert.ok(results.every((r) => r.status === 200));
+  assert.equal(typeof (await j('/api/settings')).body.level, 'number');
+});

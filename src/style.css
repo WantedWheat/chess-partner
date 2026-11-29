@@ -531,6 +531,55 @@ table.openings {
   background: var(--panel-2);
 }
 
+.coach-wrap {
+  display: grid;
+  gap: 12px;
+}
+.coach.ai {
+  border-color: var(--accent);
+}
+.coach-actions .buttons {
+  margin-top: 4px;
+}
+a.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--panel-2);
+}
+.small {
+  font-size: 13px;
+}
+.copy-area {
+  width: 100%;
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.coach-settings .row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.coach-settings .label {
+  color: var(--muted);
+  font-size: 14px;
+}
+.coach-settings {
+  margin-bottom: 18px;
+}
+
 /* board markers */
 .cm-chessboard .markers .marker.marker-last-move {
   fill: #cdd26a;

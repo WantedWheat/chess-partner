@@ -11,11 +11,23 @@ export function createStorage(dataDir) {
   const gamesDir = join(dataDir, 'games');
   const settingsFile = join(dataDir, 'settings.json');
 
-  async function writeJson(file, value) {
-    await mkdir(join(file, '..'), { recursive: true });
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(value));
-    await rename(tmp, file);
+  // Writes go to a uniquely named temp file and are then renamed into place, so a crash never
+  // leaves half a file. Writes to the same file are queued, so quick successive saves can't collide.
+  const queues = new Map();
+  let counter = 0;
+  function writeJson(file, value) {
+    const run = async () => {
+      await mkdir(join(file, '..'), { recursive: true });
+      const tmp = `${file}.${process.pid}.${++counter}.tmp`;
+      await writeFile(tmp, JSON.stringify(value));
+      await rename(tmp, file);
+    };
+    const next = (queues.get(file) || Promise.resolve()).then(run, run);
+    queues.set(
+      file,
+      next.catch(() => {}),
+    );
+    return next;
   }
 
   return {

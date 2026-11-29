@@ -3,6 +3,7 @@ import { PlayController } from '../play/playController.js';
 import { levelSettings, MIN_LEVEL, MAX_LEVEL } from '../bot/bot.js';
 import { FOCUSES } from '../profile/profile.js';
 import { formatClock } from '../lib/chessutil.js';
+import { playSound, setSoundEnabled, soundForSan, unlockSound } from '../ui/sound.js';
 
 const TIME_CONTROLS = [
   { label: '1+0', base: 60, inc: 0 },
@@ -58,6 +59,8 @@ export function mountPlay(root, app) {
     h('option', { value: 'auto' }, 'Auto (from your games)'),
     ...Object.entries(FOCUSES).map(([id, f]) => h('option', { value: id }, f.label)),
   );
+  const soundBox = h('input', { type: 'checkbox', id: 'sound', onchange: (e) => app.saveSettings({ sound: e.target.checked }) });
+  const queenBox = h('input', { type: 'checkbox', id: 'auto-queen', onchange: (e) => app.saveSettings({ autoQueen: e.target.checked }) });
   const playBtn = h('button', { type: 'button', class: 'primary', onclick: () => startGame() }, 'Play');
   const resignBtn = h('button', { type: 'button', class: 'ghost', onclick: () => ctrl.resign() }, 'Resign');
 
@@ -69,6 +72,8 @@ export function mountPlay(root, app) {
     h('label', { class: 'row', for: 'level' }, h('span', { class: 'label' }, 'Bot level'), levelInput, levelLabel),
     h('label', { class: 'row check', for: 'auto-level' }, autoBox, 'Auto level: up after a win, down after a loss'),
     h('label', { class: 'row', for: 'focus' }, h('span', { class: 'label' }, 'Training'), focusSel),
+    h('label', { class: 'row check', for: 'sound' }, soundBox, 'Sounds'),
+    h('label', { class: 'row check', for: 'auto-queen' }, queenBox, 'Always promote to a queen (skip the piece picker)'),
     playBtn,
   );
   const ingame = h(
@@ -76,7 +81,11 @@ export function mountPlay(root, app) {
     { class: 'card ingame', hidden: true },
     status,
     resignBtn,
-    h('p', { class: 'hint' }, 'Premove: move while the bot is thinking. Tap empty space to cancel.'),
+    h(
+      'p',
+      { class: 'hint' },
+      'Premove: move while the bot is thinking (tap empty space to cancel). Castle by moving the king two squares or onto its rook. Repetition, stalemate, the 50-move rule and insufficient material end the game as a draw automatically, as on chess.com and lichess.',
+    ),
   );
 
   const el = h(
@@ -92,7 +101,9 @@ export function mountPlay(root, app) {
     engine: app.engine,
     onUpdate: (e) => onUpdate(e),
     onGameOver: (record) => onGameOver(record),
+    options: () => ({ autoQueen: Boolean(app.settings.autoQueen) }),
   });
+  let lowTimeWarned = false;
 
   function currentFocus() {
     const mode = app.settings.focusMode;
@@ -107,6 +118,9 @@ export function mountPlay(root, app) {
     levelLabel.textContent = `${s.level} (very roughly ${levelSettings(s.level).roughRating})`;
     autoBox.checked = Boolean(s.autoLevel);
     focusSel.value = s.focusMode;
+    soundBox.checked = s.sound !== false;
+    queenBox.checked = Boolean(s.autoQueen);
+    setSoundEnabled(s.sound !== false);
     const f = FOCUSES[currentFocus()] || FOCUSES.none;
     const why = app.settings.focusMode === 'auto' ? app.profile?.weaknesses?.find((w) => w.id === currentFocus())?.detail : null;
     fill(
@@ -126,6 +140,8 @@ export function mountPlay(root, app) {
   }
 
   function startGame() {
+    unlockSound(); // browsers only allow sound after a click
+    lowTimeWarned = false;
     const s = app.settings;
     resultCard.hidden = true;
     setup.hidden = true;
@@ -143,16 +159,24 @@ export function mountPlay(root, app) {
       myClock.lastChild.textContent = formatClock(mine);
       botClock.lastChild.textContent = formatClock(bots);
       myClock.classList.toggle('low', mine < 10000);
+      if (mine < 10000 && !lowTimeWarned && g.clock.running === g.playerColor && g.base >= 30) {
+        lowTimeWarned = true;
+        playSound('lowTime');
+      }
       const running = g.clock.running;
       myClock.classList.toggle('running', running === g.playerColor);
       botClock.classList.toggle('running', running === g.botColor);
     }
+    if (e.type === 'start') playSound('start');
+    if (e.type === 'end') playSound('end');
+    if (e.type === 'premove' && e.premove) playSound('premove');
     if (e.type === 'start') {
       botClock.firstChild.textContent = `Bot · level ${g.level}`;
       status.textContent = `You play ${g.playerColor === 'w' ? 'White' : 'Black'}.`;
     }
     if (e.type === 'move') {
       const m = g.moves[g.moves.length - 1];
+      if (!g.chess.isGameOver()) playSound(soundForSan(m.san));
       const ply = g.moves.length - 1;
       if (ply % 2 === 0) moveList.append(h('li', {}, h('span', {}, m.san)));
       else (moveList.lastChild || moveList.appendChild(h('li', {}, h('span', {}, '…')))).append(h('span', {}, m.san));

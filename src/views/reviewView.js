@@ -265,7 +265,13 @@ export function mountReview(root, app) {
           'Copy for Claude copies this game’s engine facts and coaching instructions. Paste them into a Claude chat: it’s covered by your Claude plan, with no API bill.',
         ),
         !p.gemini && !p.claude
-          ? h('p', { class: 'muted small' }, 'For one-click AI reviews, save a free Gemini key (or a Claude key) on the You tab.')
+          ? h(
+              'p',
+              { class: 'muted small' },
+              app.health.serverError
+                ? `Your coach server isn’t answering (${app.health.serverError}). Check it on the You tab.`
+                : 'For one-click AI reviews, connect your coach server or save a key on the You tab.',
+            )
           : null,
       ),
     );

@@ -1,0 +1,5 @@
+# For running the coach function on your computer with `npm run coach:dev`.
+# Copy to .dev.vars (git-ignored) and fill in. Never commit real keys.
+ACCESS_CODE=pick-a-long-passphrase
+GEMINI_API_KEY=
+ANTHROPIC_API_KEY=

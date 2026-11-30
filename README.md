@@ -33,12 +33,37 @@ After the first visit it works offline too. The engine runs on your device, so y
 
 **Your data stays on your device.** Games and settings are saved in this browser (in IndexedDB, a database every browser has built in). They don't sync between your phone and your laptop. To move them, use **Download a backup** on the You tab on one device and **Restore a backup** on the other.
 
-**AI coach keys are optional.** The quick review and Copy for Claude need no key. For one-click AI reviews, paste a key on the You tab:
+**AI reviews are optional.** The quick review and Copy for Claude need no key. For one-click AI reviews you need a key from one of these:
 
 - **Gemini:** has a free tier. Create a key at [aistudio.google.com](https://aistudio.google.com/apikey). On the free tier, Google may use your requests to improve its products, and there's a daily cap.
 - **Claude:** billed per use, separately from a Claude subscription, about a cent per review. Create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys).
 
-An API key is a password that lets this app call the AI service directly. Keys are saved only in your browser and sent only to Google or Anthropic. Don't save one on a computer you share or borrow.
+An API key is a password that lets software call the AI service. Put it on your **coach server** (below) so it never sits on your phone or laptop. Or, as a quick fallback, save it in the browser on the You tab, but not on a computer you share or borrow.
+
+## Coach server (your keys in one safe place)
+
+The coach server is a small function in `functions/` that holds your AI keys and asks Gemini or Claude for reviews on the app's behalf. Every device just needs its address and an **access code** you choose. It runs free on Cloudflare Workers.
+
+**One-time setup (about 10 minutes):**
+
+1. **Create a free Cloudflare account** at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). Open **Workers & Pages** once, so Cloudflare gives you a `workers.dev` address.
+2. **Create an API token** so GitHub can deploy for you. Go to **My Profile → API Tokens → Create Token** and use the **Edit Cloudflare Workers** template. Copy the token. Also copy your **Account ID**, which is shown on the Workers & Pages page.
+3. **Add both to GitHub.** In this repo, go to **Settings → Secrets and variables → Actions → New repository secret** and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. **Deploy.** Go to **Actions → Deploy coach function → Run workflow**. After that it redeploys by itself whenever the function changes on `main`. The run's log shows your address, something like `https://chess-partner-coach.<you>.workers.dev`.
+5. **Add your secrets to the function.** In Cloudflare, go to **Workers & Pages → chess-partner-coach → Settings → Variables and Secrets** and add these as **Secret**:
+   - `ACCESS_CODE`: a long passphrase only you know.
+   - `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or both.
+6. **Connect the app.** On the You tab, under **Your coach server**, paste the address and your access code, then tap **Connect**. Do this once on each device.
+
+**Keep it safe:** treat the access code like a password, since anyone with it can use your AI keys through the function. If it ever leaks, change `ACCESS_CODE` in Cloudflare. If you use Claude, consider a monthly spend limit in the Anthropic Console. Gemini's free tier simply stops at its daily cap.
+
+**Moving to your own server later:** the function is plain standard JavaScript (`Request` in, `Response` out). The same code runs anywhere Node runs:
+
+```bash
+ACCESS_CODE=… GEMINI_API_KEY=… HOST=0.0.0.0 npm run coach:node
+```
+
+Point the app at that server's address, and add the app's site to `ALLOWED_ORIGINS`. That's the whole move. Saving games on the server and syncing between devices would be the next step after that.
 
 ## Develop
 
@@ -108,7 +133,10 @@ src/coach/                     free quick review (explain.js) and the shared AI 
 src/ui/sound.js                move sounds, generated with the Web Audio API (no sound files)
 src/engine/                    UCI client and the Web Worker engine
 src/store/, src/api.js         browser storage, backups, chess.com download, coach calls
-src/coach/providers.js         Gemini and Claude, called from the browser
+src/coach/providers.js         Gemini and Claude calls (used by the browser and the coach server)
+src/coach/remote.js            the app's client for the coach server
+functions/                     the coach server: handler.js, worker.js (Cloudflare), node-server.js (Node)
+wrangler.toml                  Cloudflare Workers settings; .github/workflows/coach.yml deploys it
 public/sw.js, manifest         offline support and "install as an app"
 .github/workflows/deploy.yml   test, build and publish to GitHub Pages
 test/                          node:test tests (they run the same WASM engine in Node)

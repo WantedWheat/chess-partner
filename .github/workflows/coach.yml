@@ -1,0 +1,32 @@
+# Publishes the coach function to Cloudflare Workers when it changes on main.
+# Until you add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets,
+# it runs the function's tests and skips the deploy (so it never fails just for that).
+name: Deploy coach function
+
+on:
+  push:
+    branches: [main]
+    paths: ['functions/**', 'src/coach/**', 'wrangler.toml', '.github/workflows/coach.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the function
+        run: node --test test/coach-function.test.js
+      - name: Deploy to Cloudflare Workers
+        if: env.HAS_CLOUDFLARE == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Skipped deploy
+        if: env.HAS_CLOUDFLARE != 'true'
+        run: echo "Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets to deploy (see README → Coach server)."

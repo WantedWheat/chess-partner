@@ -586,6 +586,24 @@ a.button-link {
 .key-row .row {
   margin-top: 4px;
 }
+.key-row input[type='url'] {
+  flex: 1;
+  min-width: 220px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+.browser-keys {
+  margin: 8px 0 12px;
+}
+.browser-keys summary {
+  cursor: pointer;
+  color: var(--muted);
+}
 .key-row input[type='password'] {
   flex: 1;
   min-width: 180px;

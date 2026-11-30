@@ -174,7 +174,8 @@ function findStrengths(s) {
     out.push(`You score ${best.score}% ${name}.`);
   }
   const early = s.time.phaseTime[0];
-  if (early && early.avg != null && early.avg <= 1) out.push(`Fast openings: about ${early.avg}s per move in moves 1–5.`);
+  if (early && early.moves >= 30 && early.avg != null && early.avg <= 1)
+    out.push(`Fast openings: about ${early.avg}s per move in moves 1–5.`);
   return out;
 }
 

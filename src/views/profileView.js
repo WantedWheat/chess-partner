@@ -205,14 +205,83 @@ export function mountProfile(root, app) {
     );
   }
 
+  function serverRow() {
+    const keys = api.keys();
+    const connected = Boolean(keys.serverUrl && keys.serverCode);
+    const url = h('input', {
+      type: 'url',
+      id: 'server-url',
+      value: keys.serverUrl || '',
+      placeholder: 'https://chess-partner-coach.<you>.workers.dev',
+      autocomplete: 'off',
+      spellcheck: false,
+    });
+    const code = h('input', { type: 'password', id: 'server-code', placeholder: connected ? 'Saved' : 'Access code', autocomplete: 'off' });
+    const status = h('p', { class: 'muted small', role: 'status' });
+    const health = app.health || {};
+    if (connected && health.mode === 'server') {
+      status.textContent = health.serverError
+        ? `Couldn’t connect: ${health.serverError}`
+        : `Connected. Gemini: ${health.providers.gemini ? 'on' : 'off'}. Claude: ${health.providers.claude ? 'on' : 'off'}.`;
+      if (health.serverError) status.className = 'error small';
+    }
+    const connect = h('button', { type: 'button', class: 'primary' }, connected ? 'Update' : 'Connect');
+    connect.addEventListener('click', async () => {
+      const u = url.value.trim();
+      const c = code.value || keys.serverCode || '';
+      if (!/^https?:\/\//.test(u) || !c) {
+        status.textContent = 'Enter the server address (starting with https://) and your access code.';
+        return;
+      }
+      status.className = 'muted small';
+      status.textContent = 'Checking…';
+      try {
+        await api.testServer(u, c);
+        api.saveKeys({ ...api.keys(), serverUrl: u, serverCode: c });
+        await app.refreshHealth();
+        render();
+      } catch (e) {
+        status.className = 'error small';
+        status.textContent = e.message;
+      }
+    });
+    const disconnect = h('button', { type: 'button', hidden: !connected }, 'Disconnect');
+    disconnect.addEventListener('click', async () => {
+      const k = { ...api.keys() };
+      delete k.serverUrl;
+      delete k.serverCode;
+      api.saveKeys(k);
+      await app.refreshHealth();
+      render();
+    });
+    return h(
+      'div',
+      { class: 'key-row' },
+      h('label', { for: 'server-url' }, h('strong', {}, 'Your coach server'), ' (recommended: your keys stay off your devices)'),
+      h('div', { class: 'row' }, url),
+      h('div', { class: 'row' }, code, connect, disconnect),
+      status,
+    );
+  }
+
   function renderCoachSettings() {
     const p = app.health.providers || {};
+    const viaServer = app.health.mode === 'server';
+    const need = viaServer ? 'add its key on your coach server first' : null;
     const sel = h(
       'select',
       { id: 'auto-coach', onchange: (e) => app.saveSettings({ autoCoachProvider: e.target.value }) },
       h('option', { value: 'none' }, 'Nobody: just the free quick review'),
-      h('option', { value: 'gemini', disabled: !p.gemini }, `Gemini (free tier)${p.gemini ? '' : ': save a Gemini key first'}`),
-      h('option', { value: 'claude', disabled: !p.claude }, `Claude (paid per use)${p.claude ? '' : ': save a Claude key first'}`),
+      h(
+        'option',
+        { value: 'gemini', disabled: !p.gemini },
+        `Gemini (free tier)${p.gemini ? '' : `: ${need || 'save a Gemini key first'}`}`,
+      ),
+      h(
+        'option',
+        { value: 'claude', disabled: !p.claude },
+        `Claude (paid per use)${p.claude ? '' : `: ${need || 'save a Claude key first'}`}`,
+      ),
     );
     sel.value = app.settings.autoCoachProvider || 'none';
     fill(
@@ -221,14 +290,20 @@ export function mountProfile(root, app) {
       h(
         'p',
         { class: 'muted' },
-        'Every game gets a free quick review from Stockfish, and "Copy for Claude" works without a key. Add a key below for one-click AI reviews.',
+        'Every game gets a free quick review from Stockfish, and "Copy for Claude" works without a key. For one-click AI reviews, connect your coach server, or save a key in this browser.',
       ),
-      keyRow('gemini', 'Gemini key (free tier)', 'https://aistudio.google.com/apikey', 'Get a free key'),
-      keyRow('claude', 'Claude key (paid per use)', 'https://console.anthropic.com/settings/keys', 'Get a key'),
+      serverRow(),
       h(
-        'p',
-        { class: 'muted small' },
-        'Keys are saved only in this browser and are sent only to Google or Anthropic. Don’t save a key on a computer you share or borrow.',
+        'details',
+        { class: 'browser-keys', open: !viaServer && Boolean(api.keys().gemini || api.keys().claude) },
+        h('summary', {}, viaServer ? 'Keys in this browser (not used while a coach server is connected)' : 'Or save keys in this browser'),
+        keyRow('gemini', 'Gemini key (free tier)', 'https://aistudio.google.com/apikey', 'Get a free key'),
+        keyRow('claude', 'Claude key (paid per use)', 'https://console.anthropic.com/settings/keys', 'Get a key'),
+        h(
+          'p',
+          { class: 'muted small' },
+          'Keys saved here stay in this browser and are sent only to Google or Anthropic. Don’t save a key on a computer you share or borrow.',
+        ),
       ),
       h('label', { class: 'row', for: 'auto-coach' }, h('span', { class: 'label' }, 'After each game, also ask'), sel),
     );

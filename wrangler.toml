@@ -1,0 +1,16 @@
+# Cloudflare Workers settings for the coach function (functions/worker.js).
+# Deployed by .github/workflows/coach.yml, or by hand with:  npx wrangler deploy
+name = "chess-partner-coach"
+main = "functions/worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Sites allowed to call the function from a browser (your GitHub Pages site and local dev).
+ALLOWED_ORIGINS = "https://wantedwheat.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+
+# Secrets are NOT stored here. Add them in the Cloudflare dashboard
+# (Workers & Pages → chess-partner-coach → Settings → Variables and Secrets)
+# or with:  npx wrangler secret put ACCESS_CODE
+#   ACCESS_CODE        required
+#   GEMINI_API_KEY     optional (free tier)
+#   ANTHROPIC_API_KEY  optional (paid per use)
